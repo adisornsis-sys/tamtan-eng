@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ตามทันอังกฤษ ม.6</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Prompt',sans-serif;background:#f0f4ff;color:#222;max-width:480px;margin:auto;min-height:100vh}
+header{background:#4f46e5;color:#fff;padding:20px;text-align:center}
+header h1{font-size:22px}
+.screen{display:none;padding:20px}
+.screen.active{display:block}
+.level{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(0,0,0,.1);cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.level.done{border:3px solid #22c55e}
+.level.locked{opacity:.5;cursor:not-allowed}
+.btn{display:block;width:100%;padding:14px;border:none;border-radius:12px;background:#4f46e5;color:#fff;font-size:16px;font-family:inherit;margin-top:16px;cursor:pointer}
+.btn.gray{background:#94a3b8}
+.video{aspect-ratio:16/9;background:#1e293b;color:#cbd5e1;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.video iframe{width:100%;height:100%;border:0}
+.card{background:#fff;border-radius:12px;padding:16px;margin-top:16px;line-height:1.7}
+.tag{display:inline-block;background:#fef3c7;color:#92400e;font-size:12px;padding:2px 8px;border-radius:8px;margin-bottom:6px}
+.choice{display:block;width:100%;text-align:left;padding:10px;margin-top:8px;border:2px solid #e2e8f0;border-radius:10px;background:#fff;font-family:inherit;font-size:15px;cursor:pointer}
+.choice.selected{border-color:#4f46e5;background:#eef2ff}
+.choice.correct{border-color:#22c55e;background:#dcfce7}
+.choice.wrong{border-color:#ef4444;background:#fee2e2}
+.result{text-align:center}
+.big{font-size:40px;margin:8px 0}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ตามทันอังกฤษ ม.6</h1>
+  <div>ดาวสะสม: <span id="totalStars">0</span> ⭐</div>
+</header>
+
+<!-- หน้า 1: แผนที่ด่าน -->
+<div id="map" class="screen active">
+  <p style="margin-bottom:14px">เลือกบทที่ขาดเรียน แล้วเรียนตามให้ทัน</p>
+  <div id="mapList"></div>
+</div>
+
+<!-- หน้า 2: บทเรียน -->
+<div id="lesson" class="screen">
+  <h2 id="lessonTitle"></h2><br>
+  <div id="video" class="video"></div>
+  <div id="summary" class="card"></div>
+  <button class="btn" onclick="startQuiz()">ทำแบบฝึกแนวข้อสอบ</button>
+  <button class="btn gray" onclick="goMap()">กลับหน้าแผนที่</button>
+</div>
+
+<!-- หน้า 3: แบบฝึก -->
+<div id="quiz" class="screen">
+  <div id="quizBox"></div>
+  <button id="submitBtn" class="btn">ส่งคำตอบ</button>
+</div>
+
+<script>
+// ===== ข้อมูลบทเรียน (ครูแก้ไข/เพิ่มบทได้ที่นี่) =====
+const lessons = [
+  {
+    id: 1,
+    title: "บทที่ 1: Present Perfect",
+    video: "", // ใส่รหัสคลิป YouTube เช่น "abc123XYZ"
+    summary: `
+      <b>โครงสร้าง:</b> S + have/has + V3<br>
+      <b>ใช้เมื่อ:</b><br>
+      • เหตุการณ์เริ่มในอดีตและยังต่อเนื่องถึงปัจจุบัน<br>
+      • พูดถึงประสบการณ์ (ever / never)<br>
+      • เหตุการณ์ที่เพิ่งเกิดขึ้น (just / already / yet)<br>
+      <b>จุดที่ข้อสอบชอบออก:</b><br>
+      • since + จุดเวลา (since 2015) / for + ช่วงเวลา (for 3 years)<br>
+      • yet ใช้กับประโยคปฏิเสธและคำถาม`,
+    quiz: [
+      {exam:"แนว A-Level อังกฤษ", q:"She ___ in Bangkok since 2015.", c:["lives","has lived","lived","is living"], a:1},
+      {exam:"แนว A-Level อังกฤษ", q:"I ___ my homework yet.", c:["haven't finished","didn't finish","don't finish","hadn't finish"], a:0},
+      {exam:"แนว A-Level อังกฤษ", q:"Have you ever ___ sushi?", c:["eat","ate","eaten","eating"], a:2},
+      {exam:"แนว A-Level อังกฤษ", q:"They ___ to Japan three times.", c:["have been","went","were going","has been"], a:0},
+      {exam:"แนว TGAT (บทสนทนา)", q:"A: Is Tom here?<br>B: No, he ___ just left.", c:["is","has","have","was"], a:1}
+    ]
+  },
+  { id: 2, title: "บทที่ 2: Passive Voice", video: "", summary: "", quiz: [] },
+  { id: 3, title: "บทที่ 3: Reading - Main Idea", video: "", summary: "", quiz: [] }
+];
+
+// ===== ระบบ =====
+let progress = JSON.parse(localStorage.getItem("progress") || "{}");
+let current = null, answers = [];
+
+function show(id){
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  window.scrollTo(0,0);
+}
+
+function goMap(){ renderMap(); show("map"); }
+
+function renderMap(){
+  const total = Object.values(progress).reduce((a,b) => a+b, 0);
+  document.getElementById("totalStars").textContent = total;
+  const list = document.getElementById("mapList");
+  list.innerHTML = "";
+  lessons.forEach(l => {
+    const ready = l.quiz.length > 0;
+    const s = progress[l.id] || 0;
+    const div = document.createElement("div");
+    div.className = "level" + (s ? " done" : "") + (ready ? "" : " locked");
+    div.innerHTML = `<div><b>${l.title}</b><br><small>${ready ? (s ? "ผ่านแล้ว" : "ยังไม่ได้เรียน") : "เร็ว ๆ นี้"}</small></div>
+                     <div>${"⭐".repeat(s)}${"☆".repeat(3-s)}</div>`;
+    if(ready) div.onclick = () => openLesson(l);
+    list.appendChild(div);
+  });
+}
+
+function openLesson(l){
+  current = l;
+  document.getElementById("lessonTitle").textContent = l.title;
+  document.getElementById("video").innerHTML = l.video
+    ? `<iframe src="https://www.youtube.com/embed/${l.video}" allowfullscreen></iframe>`
+    : "พื้นที่คลิปสั้น 10 นาที<br>(ใส่รหัส YouTube ในโค้ด)";
+  document.getElementById("summary").innerHTML = l.summary;
+  show("lesson");
+}
+
+function startQuiz(){
+  answers = new Array(current.quiz.length).fill(null);
+  const box = document.getElementById("quizBox");
+  box.innerHTML = `<h2>${current.title}</h2>`;
+  current.quiz.forEach((item,i) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `<span class="tag">${item.exam}</span><p><b>${i+1}.</b> ${item.q}</p>`;
+    item.c.forEach((txt,j) => {
+      const b = document.createElement("button");
+      b.className = "choice";
+      b.textContent = txt;
+      b.onclick = () => {
+        answers[i] = j;
+        card.querySelectorAll(".choice").forEach(x => x.classList.remove("selected"));
+        b.classList.add("selected");
+      };
+      card.appendChild(b);
+    });
+    box.appendChild(card);
+  });
+  const btn = document.getElementById("submitBtn");
+  btn.textContent = "ส่งคำตอบ";
+  btn.onclick = submitQuiz;
+  show("quiz");
+}
+
+function submitQuiz(){
+  if(answers.includes(null)){ alert("ตอบให้ครบทุกข้อก่อนนะ"); return; }
+  let score = 0;
+  document.querySelectorAll("#quizBox .card").forEach((card,i) => {
+    const btns = card.querySelectorAll(".choice");
+    btns.forEach(b => b.disabled = true);
+    btns[current.quiz[i].a].classList.add("correct");
+    if(answers[i] === current.quiz[i].a) score++;
+    else btns[answers[i]].classList.add("wrong");
+  });
+  const n = current.quiz.length;
+  const stars = score === n ? 3 : score >= n-1 ? 2 : score >= n-2 ? 1 : 0;
+  progress[current.id] = Math.max(progress[current.id] || 0, stars);
+  localStorage.setItem("progress", JSON.stringify(progress));
+
+  const result = document.createElement("div");
+  result.className = "card result";
+  result.innerHTML = `<div>คะแนนของคุณ</div>
+    <div class="big">${score}/${n}</div>
+    <div style="font-size:28px">${"⭐".repeat(stars)}${"☆".repeat(3-stars)}</div>
+    <p>${stars ? "เก่งมาก ผ่านด่านนี้แล้ว" : "ยังไม่ผ่าน ลองทบทวนแล้วทำใหม่นะ"}</p>
+    <small>เลื่อนลงเพื่อดูเฉลย (สีเขียว = คำตอบที่ถูก)</small>`;
+  document.getElementById("quizBox").prepend(result);
+  window.scrollTo(0,0);
+
+  const btn = document.getElementById("submitBtn");
+  btn.textContent = "กลับหน้าแผนที่";
+  btn.onclick = goMap;
+}
+
+renderMap();
+</script>
+</body>
+</html>
